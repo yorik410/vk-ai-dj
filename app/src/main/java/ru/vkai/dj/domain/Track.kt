@@ -5,7 +5,10 @@ data class Track(
     val title: String,
     val artist: String,
     val energy: Int,
-    val moods: Set<Mood>
+    val moods: Set<Mood>,
+    val ownerId: Long = 0,
+    val audioId: Long = 0,
+    val accessKey: String? = null
 ) {
     init { require(energy in 1..10) }
 }
