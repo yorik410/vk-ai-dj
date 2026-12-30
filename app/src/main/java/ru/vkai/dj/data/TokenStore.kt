@@ -10,7 +10,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Stores the VK session token encrypted with an Android Keystore AES key. */
+data class TemporaryPlaylistRef(val ownerId: Long, val playlistId: Long)
+
 class TokenStore(context: Context) {
     private val prefs = context.getSharedPreferences("vk_ai_dj_secure", Context.MODE_PRIVATE)
     private val alias = "vk_ai_dj_token_key"
@@ -34,10 +35,8 @@ class TokenStore(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val encrypted = cipher.doFinal(token.trim().toByteArray(Charsets.UTF_8))
-        prefs.edit()
-            .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .putString("data", Base64.encodeToString(encrypted, Base64.NO_WRAP))
-            .apply()
+        prefs.edit().putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("data", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
     }
 
     fun read(): String? {
@@ -50,7 +49,22 @@ class TokenStore(context: Context) {
         }.getOrNull()
     }
 
+    fun saveTemporaryPlaylist(ownerId: Long, playlistId: Long) {
+        prefs.edit().putLong("temporary_playlist_owner", ownerId).putLong("temporary_playlist_id", playlistId).apply()
+    }
+
+    fun readTemporaryPlaylist(): TemporaryPlaylistRef? {
+        val owner = prefs.getLong("temporary_playlist_owner", 0L)
+        val playlist = prefs.getLong("temporary_playlist_id", 0L)
+        return if (owner > 0 && playlist > 0) TemporaryPlaylistRef(owner, playlist) else null
+    }
+
+    fun clearTemporaryPlaylist() {
+        prefs.edit().remove("temporary_playlist_owner").remove("temporary_playlist_id").apply()
+    }
+
     fun clear() {
-        prefs.edit().clear().apply()
+        // Preserve the temporary playlist reference so it can still be cleaned up after reconnecting.
+        prefs.edit().remove("iv").remove("data").apply()
     }
 }
