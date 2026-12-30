@@ -1,3 +1,12 @@
+val vkidClientId = providers.gradleProperty("VKIDClientID")
+    .orElse(providers.environmentVariable("VKID_CLIENT_ID"))
+    .orElse("0")
+    .get()
+val vkidClientSecret = providers.gradleProperty("VKIDClientSecret")
+    .orElse(providers.environmentVariable("VKID_CLIENT_SECRET"))
+    .orElse("NOT_CONFIGURED")
+    .get()
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -10,9 +19,13 @@ android {
         applicationId = "ru.vkai.dj"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["VKIDClientID"] = vkidClientId
+        manifestPlaceholders["VKIDClientSecret"] = vkidClientSecret
+        manifestPlaceholders["VKIDRedirectHost"] = "vk.ru"
+        manifestPlaceholders["VKIDRedirectScheme"] = "vk$vkidClientId"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -29,6 +42,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("com.vk.id:vkid:2.7.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }
