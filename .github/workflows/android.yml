@@ -27,6 +27,10 @@ jobs:
         run: gradle testDebugUnitTest
       - name: Build debug APK
         run: gradle assembleDebug
+      - name: Print Android package and signing SHA-1
+        run: |
+          echo "Android package: ru.vkai.dj"
+          gradle :app:signingReport
       - uses: actions/upload-artifact@v4
         with:
           name: vk-ai-dj-debug-apk
