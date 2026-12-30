@@ -1,3 +1,9 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
 val vkidClientId = providers.gradleProperty("VKIDClientID")
     .orElse(providers.environmentVariable("VKID_CLIENT_ID"))
     .orElse("0")
@@ -7,11 +13,6 @@ val vkidClientSecret = providers.gradleProperty("VKIDClientSecret")
     .orElse("NOT_CONFIGURED")
     .get()
 
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
-}
 android {
     namespace = "ru.vkai.dj"
     compileSdk = 35
