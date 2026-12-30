@@ -3,7 +3,11 @@ pluginManagement {
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    repositories {
+        google()
+        mavenCentral()
+        maven(url = "https://nexus-external.vkteam.ru/repository/maven/")
+    }
 }
 rootProject.name = "VK-AI-DJ"
 include(":app")
