@@ -8,6 +8,8 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import ru.vkai.dj.domain.Track
+import ru.vkai.dj.domain.Mood
 
 data class VkAccount(val id: Long, val name: String)
 data class VkPlaylist(val ownerId: Long, val id: Long, val title: String, val url: String)
@@ -72,7 +74,6 @@ class VkMusicApi(private val context: Context, private val token: String) {
         }
     }
 
-    // VK methods may return either an object or an array. Wrap arrays for one parser path.
     private fun JSONObject.getJSONObjectOrArrayWrapper(key: String): JSONObject {
         val value = opt(key)
         return when (value) {
@@ -92,14 +93,11 @@ class VkMusicApi(private val context: Context, private val token: String) {
         return VkAccount(id, listOf(user.optString("first_name"), user.optString("last_name")).filter { it.isNotBlank() }.joinToString(" "))
     }
 
-    fun loadLibrary(ownerId: Long, maxTracks: Int = 1000): List<ru.vkai.dj.domain.Track> {
-        val result = mutableListOf<ru.vkai.dj.domain.Track>()
+    fun loadLibrary(ownerId: Long, maxTracks: Int = 1000): List<Track> {
+        val result = mutableListOf<Track>()
         var offset = 0
         while (result.size < maxTracks) {
-            val page = call(
-                "audio.get",
-                mapOf("count" to "200", "offset" to offset.toString(), "extended" to "1")
-            )
+            val page = call("audio.get", mapOf("count" to "200", "offset" to offset.toString(), "extended" to "1"))
             val items = page.optJSONArray("items") ?: break
             if (items.length() == 0) break
             for (i in 0 until items.length()) {
@@ -111,20 +109,20 @@ class VkMusicApi(private val context: Context, private val token: String) {
                 if (id <= 0 || trackOwner == 0L || title.isBlank()) continue
                 val text = "${title} ${artist}".lowercase()
                 val moods = buildSet {
-                    if (listOf("calm", "chill", "ambient", "тихо", "спокой", "акуст").any(text::contains)) add(ru.vkai.dj.domain.Mood.CALM)
-                    if (listOf("dark", "night", "драйв", "metal", "hard", "энерг", "punk", "rock").any(text::contains)) add(ru.vkai.dj.domain.Mood.ENERGETIC)
-                    if (listOf("dark", "дожд", "ноч", "shadow", "тень").any(text::contains)) add(ru.vkai.dj.domain.Mood.DARK)
-                    if (listOf("sad", "груст", "alone", "lonely", "melanch", "тоска").any(text::contains)) add(ru.vkai.dj.domain.Mood.MELANCHOLIC)
-                    if (isEmpty()) add(ru.vkai.dj.domain.Mood.NEUTRAL)
+                    if (listOf("calm", "chill", "ambient", "тихо", "спокой", "акуст").any(text::contains)) add(Mood.CALM)
+                    if (listOf("dark", "night", "драйв", "metal", "hard", "энерг", "punk", "rock").any(text::contains)) add(Mood.ENERGETIC)
+                    if (listOf("dark", "дожд", "ноч", "shadow", "тень").any(text::contains)) add(Mood.DARK)
+                    if (listOf("sad", "груст", "alone", "lonely", "melanch", "тоска").any(text::contains)) add(Mood.MELANCHOLIC)
+                    if (isEmpty()) add(Mood.NEUTRAL)
                 }
                 val energy = when {
-                    ru.vkai.dj.domain.Mood.CALM in moods -> 2
-                    ru.vkai.dj.domain.Mood.MELANCHOLIC in moods -> 4
-                    ru.vkai.dj.domain.Mood.ENERGETIC in moods -> 9
-                    ru.vkai.dj.domain.Mood.DARK in moods -> 6
+                    Mood.CALM in moods -> 2
+                    Mood.MELANCHOLIC in moods -> 4
+                    Mood.ENERGETIC in moods -> 9
+                    Mood.DARK in moods -> 6
                     else -> 5
                 }
-                result += ru.vkai.dj.domain.Track(
+                result += Track(
                     id = "${trackOwner}_${id}",
                     title = title,
                     artist = artist.ifBlank { "Неизвестный исполнитель" },
@@ -142,34 +140,47 @@ class VkMusicApi(private val context: Context, private val token: String) {
         return result
     }
 
-    fun createPlaylist(ownerId: Long, title: String, tracks: List<ru.vkai.dj.domain.Track>): VkPlaylist {
+    /** Create a real playlist and fill it using VK Music's private mobile API. */
+    fun createPlaylist(ownerId: Long, title: String, tracks: List<Track>): VkPlaylist {
         if (tracks.isEmpty()) throw VkApiException("Нельзя создать пустой плейлист.")
-        val audioIds = tracks.joinToString(",") { track ->
-            "${track.ownerId}_${track.audioId}" + (track.accessKey?.let { "_$it" } ?: "")
-        }
-        // execute.savePlaylist is a legacy write method documented by VK audio API references.
         val response = call(
-            "execute.savePlaylist",
+            "audio.createPlaylist",
             mapOf(
                 "owner_id" to ownerId.toString(),
-                "playlist_id" to "0",
                 "title" to title.take(100),
-                "description" to "Создано VK AI DJ",
-                "audio_ids_to_add" to audioIds
-            ),
-            version = "5.116"
+                "description" to "Временная подборка, созданная VK AI DJ"
+            )
         )
         val playlistObject = response.optJSONObject("playlist") ?: response
-        val playlistId = sequenceOf(
-            playlistObject.optLong("id"),
-            playlistObject.optLong("playlist_id"),
-            response.optLong("id"),
-            response.optLong("playlist_id"),
-            response.optLong("_number")
-        ).firstOrNull { it > 0 } ?: throw VkApiException(
-            "VK ответил без ID плейлиста. Возможно, метод создания изменился или токен не поддерживает эту операцию."
+        val playlistId = playlistObject.optLong("id").takeIf { it > 0 }
+            ?: playlistObject.optLong("playlist_id").takeIf { it > 0 }
+            ?: throw VkApiException("VK создал ответ без ID плейлиста.")
+        val playlistOwner = playlistObject.optLong("owner_id").takeIf { it != 0L } ?: ownerId
+        val result = VkPlaylist(
+            ownerId = playlistOwner,
+            id = playlistId,
+            title = playlistObject.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: title,
+            url = "https://vk.com/music/playlist/${playlistOwner}_${playlistId}"
         )
-        val url = "https://vk.com/music/playlist/${ownerId}_${playlistId}"
-        return VkPlaylist(ownerId, playlistId, title, url)
+        try {
+            tracks.chunked(50).forEach { chunk ->
+                val ids = chunk.joinToString(",") { track ->
+                    "${track.ownerId}_${track.audioId}" + (track.accessKey?.let { "_$it" } ?: "")
+                }
+                call(
+                    "audio.addToPlaylist",
+                    mapOf("owner_id" to result.ownerId.toString(), "playlist_id" to result.id.toString(), "audio_ids" to ids)
+                )
+            }
+        } catch (e: Exception) {
+            runCatching { deletePlaylist(result.ownerId, result.id) }
+            throw VkApiException("Плейлист создан, но VK не принял добавление треков. Временный плейлист удалён. Причина: ${e.message}")
+        }
+        return result
+    }
+
+    fun deletePlaylist(ownerId: Long, playlistId: Long) {
+        if (ownerId <= 0 || playlistId <= 0) return
+        call("audio.deletePlaylist", mapOf("owner_id" to ownerId.toString(), "playlist_id" to playlistId.toString()))
     }
 }
