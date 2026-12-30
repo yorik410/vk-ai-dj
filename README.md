@@ -29,3 +29,7 @@ gradle assembleDebug
 ```
 
 GitHub Actions публикует артефакт `vk-ai-dj-debug-apk` после успешной сборки.
+
+## VK Android registration
+
+The Android application ID is `ru.vkai.dj`. The GitHub Actions workflow runs `:app:signingReport` and prints the SHA-1 fingerprint for the debug signing certificate. Copy the SHA-1 from the `Print Android package and signing SHA-1` step when registering the Android client. This fingerprint is for the debug APK produced by CI; a separately signed release APK will have a different fingerprint.
