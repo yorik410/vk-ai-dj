@@ -11,6 +11,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      VKID_CLIENT_ID: ${{ secrets.VKID_CLIENT_ID }}
+      VKID_CLIENT_SECRET: ${{ secrets.VKID_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
